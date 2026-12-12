@@ -262,6 +262,7 @@ class ZipStream
         ?int $maxSize = null,
         ?int $exactSize = null,
         ?bool $enableZeroHeader = null,
+        ?int $readChunkSize = null,
     ): void {
         $this->addFileFromCallback(
             fileName: $fileName,
@@ -273,6 +274,7 @@ class ZipStream
             maxSize: $maxSize,
             exactSize: $exactSize,
             enableZeroHeader: $enableZeroHeader,
+            readChunkSize: $readChunkSize,
         );
     }
 
@@ -324,6 +326,7 @@ class ZipStream
         ?int $maxSize = null,
         ?int $exactSize = null,
         ?bool $enableZeroHeader = null,
+        ?int $readChunkSize = null,
     ): void {
         if (!is_readable($path)) {
             if (!file_exists($path)) {
@@ -358,6 +361,7 @@ class ZipStream
             maxSize: $maxSize,
             exactSize: $exactSize,
             enableZeroHeader: $enableZeroHeader,
+            readChunkSize: $readChunkSize,
         );
     }
 
@@ -394,6 +398,7 @@ class ZipStream
         ?int $maxSize = null,
         ?int $exactSize = null,
         ?bool $enableZeroHeader = null,
+        ?int $readChunkSize = null,
     ): void {
         $this->addFileFromCallback(
             fileName: $fileName,
@@ -405,6 +410,7 @@ class ZipStream
             maxSize: $maxSize,
             exactSize: $exactSize,
             enableZeroHeader: $enableZeroHeader,
+            readChunkSize: $readChunkSize,
         );
     }
 
@@ -462,6 +468,12 @@ class ZipStream
      * Override `defaultEnableZeroHeader`
      *
      * See {@see __construct()}
+     *
+     * @param ?int $readChunkSize
+     * Maximum number of bytes to read from the file stream at a time.
+     * Smaller values reduce peak memory usage when adding large files.
+     *
+     * Default: 16 MiB
      */
     public function addFileFromPsr7Stream(
         string $fileName,
@@ -473,6 +485,7 @@ class ZipStream
         ?int $maxSize = null,
         ?int $exactSize = null,
         ?bool $enableZeroHeader = null,
+        ?int $readChunkSize = null,
     ): void {
         $this->addFileFromCallback(
             fileName: $fileName,
@@ -484,6 +497,7 @@ class ZipStream
             maxSize: $maxSize,
             exactSize: $exactSize,
             enableZeroHeader: $enableZeroHeader,
+            readChunkSize: $readChunkSize,
         );
     }
 
@@ -550,6 +564,12 @@ class ZipStream
      * Override `defaultEnableZeroHeader`
      *
      * See {@see __construct()}
+     *
+     * @param ?int $readChunkSize
+     * Maximum number of bytes to read from the file stream at a time.
+     * Smaller values reduce peak memory usage when adding large files.
+     *
+     * Default: 16 MiB
      */
     public function addFileFromCallback(
         string $fileName,
@@ -561,6 +581,7 @@ class ZipStream
         ?int $maxSize = null,
         ?int $exactSize = null,
         ?bool $enableZeroHeader = null,
+        ?int $readChunkSize = null,
     ): void {
         $file = new File(
             dataCallback: function () use ($callback, $maxSize) {
@@ -612,6 +633,7 @@ class ZipStream
             exactSize: $exactSize,
             enableZip64: $this->enableZip64,
             enableZeroHeader: $enableZeroHeader ?? $this->defaultEnableZeroHeader,
+            readChunkSize: $readChunkSize,
         );
 
         if ($this->operationMode !== OperationMode::NORMAL) {
