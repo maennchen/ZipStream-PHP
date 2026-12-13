@@ -6,8 +6,8 @@ namespace ZipStream\Test;
 
 use DateTimeImmutable;
 use GuzzleHttp\Psr7\Response;
-use InvalidArgumentException;
 use GuzzleHttp\Psr7\StreamWrapper;
+use InvalidArgumentException;
 use org\bovigo\vfs\vfsStream;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;

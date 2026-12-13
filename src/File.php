@@ -6,8 +6,8 @@ namespace ZipStream;
 
 use Closure;
 use DateTimeInterface;
-use InvalidArgumentException;
 use DeflateContext;
+use InvalidArgumentException;
 use RuntimeException;
 use ZipStream\Exception\FileSizeIncorrectException;
 use ZipStream\Exception\OverflowException;
