@@ -272,6 +272,22 @@ class ZipStreamTest extends TestCase
         }
     }
 
+    public function testAddFileWithMaxSizeLargerThanTheData(): void
+    {
+        $zip = new ZipStream(
+            outputStream: $this->tempfileStream,
+            sendHttpHeaders: false,
+        );
+
+        $data = str_repeat('Sample String Data ', 100);
+        $zip->addFile('sample.txt', $data, compressionMethod: CompressionMethod::STORE, maxSize: strlen($data) + 100);
+        $zip->finish();
+
+        $tmpDir = $this->validateAndExtractZip($this->tempfile);
+
+        $this->assertStringEqualsFile($tmpDir . '/sample.txt', $data);
+    }
+
     public function testAddFileFromStream(): void
     {
         $zip = new ZipStream(

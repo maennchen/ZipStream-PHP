@@ -602,11 +602,7 @@ class ZipStream
                     throw new ResourceActionException('fopen');
                     // @codeCoverageIgnoreEnd
                 }
-                if ($maxSize !== null && fwrite($stream, $data, $maxSize) === false) {
-                    // @codeCoverageIgnoreStart
-                    throw new ResourceActionException('fwrite', $stream);
-                    // @codeCoverageIgnoreEnd
-                } elseif (fwrite($stream, $data) === false) {
+                if (fwrite($stream, $data, $maxSize) === false) {
                     // @codeCoverageIgnoreStart
                     throw new ResourceActionException('fwrite', $stream);
                     // @codeCoverageIgnoreEnd
