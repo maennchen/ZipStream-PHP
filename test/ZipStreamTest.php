@@ -7,6 +7,7 @@ namespace ZipStream\Test;
 use DateTimeImmutable;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\StreamWrapper;
+use InvalidArgumentException;
 use org\bovigo\vfs\vfsStream;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
@@ -51,6 +52,36 @@ class ZipStreamTest extends TestCase
 
         $this->assertStringEqualsFile($tmpDir . '/sample.txt', 'Sample String Data');
         $this->assertStringEqualsFile($tmpDir . '/test/sample.txt', 'More Simple Sample Data');
+    }
+
+    public function testAddFileWithSmallReadChunkSize(): void
+    {
+        $zip = new ZipStream(
+            outputStream: $this->tempfileStream,
+            sendHttpHeaders: false,
+            defaultEnableZeroHeader: false,
+        );
+
+        $data = str_repeat('Sample String Data ', 100);
+        $zip->addFile('sample.txt', $data, readChunkSize: 16);
+        $zip->finish();
+
+        $tmpDir = $this->validateAndExtractZip($this->tempfile);
+
+        $this->assertStringEqualsFile($tmpDir . '/sample.txt', $data);
+    }
+
+    public function testAddFileWithInvalidReadChunkSize(): void
+    {
+        $zip = new ZipStream(
+            outputStream: $this->tempfileStream,
+            sendHttpHeaders: false,
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('readChunkSize must be a positive integer.');
+
+        $zip->addFile('sample.txt', 'Sample String Data', readChunkSize: 0);
     }
 
     public function testAddFileUtf8NameComment(): void

@@ -7,6 +7,7 @@ namespace ZipStream;
 use Closure;
 use DateTimeInterface;
 use DeflateContext;
+use InvalidArgumentException;
 use RuntimeException;
 use ZipStream\Exception\FileSizeIncorrectException;
 use ZipStream\Exception\OverflowException;
@@ -58,7 +59,12 @@ final class File
         private readonly bool $enableZeroHeader,
         private readonly Closure $send,
         private readonly Closure $recordSentBytes,
+        private readonly ?int $readChunkSize = null,
     ) {
+        if ($readChunkSize !== null && $readChunkSize < 1) {
+            throw new InvalidArgumentException('readChunkSize must be a positive integer.');
+        }
+
         $this->fileName = self::filterFilename($fileName);
         $this->checkEncoding();
 
@@ -86,6 +92,7 @@ final class File
             $this->enableZeroHeader,
             $this->send,
             $this->recordSentBytes,
+            $this->readChunkSize,
         );
     }
 
@@ -328,7 +335,7 @@ final class File
             $readLength = min(
                 ($this->maxSize ?? PHP_INT_MAX) - $this->uncompressedSize,
                 ($this->exactSize ?? PHP_INT_MAX) - $this->uncompressedSize,
-                self::CHUNKED_READ_BLOCK_SIZE
+                $this->readChunkSize ?? self::CHUNKED_READ_BLOCK_SIZE
             );
 
             $data = fread($this->unpackStream(), $readLength);
