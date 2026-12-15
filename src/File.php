@@ -326,6 +326,7 @@ final class File
         $hash = hash_init('crc32b');
 
         $deflate = $this->compressionInit();
+        $deflateFinished = false;
 
         while (
             !feof($this->unpackStream())
@@ -349,15 +350,37 @@ final class File
             $this->uncompressedSize += strlen($data);
 
             if ($deflate) {
+                $finish = feof($this->unpackStream())
+                    || ($this->maxSize !== null && $this->uncompressedSize >= $this->maxSize)
+                    || ($this->exactSize !== null && $this->uncompressedSize >= $this->exactSize);
+
                 $data =  deflate_add(
                     $deflate,
                     $data,
-                    feof($this->unpackStream()) ? ZLIB_FINISH : ZLIB_NO_FLUSH
+                    $finish ? ZLIB_FINISH : ZLIB_NO_FLUSH
                 );
 
                 if ($data === false) {
                     throw new RuntimeException('deflate_add failed');
                 }
+
+                $deflateFinished = $finish;
+            }
+
+            $this->compressedSize += strlen($data);
+
+            if ($send) {
+                ($this->send)($data);
+            }
+        }
+
+        if ($deflate && !$deflateFinished) {
+            // The loop did not run at all (e.g. `maxSize: 0`), so the
+            // deflate stream still has to be terminated.
+            $data = deflate_add($deflate, '', ZLIB_FINISH);
+
+            if ($data === false) {
+                throw new RuntimeException('deflate_add failed');
             }
 
             $this->compressedSize += strlen($data);

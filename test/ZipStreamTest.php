@@ -9,6 +9,7 @@ use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\StreamWrapper;
 use InvalidArgumentException;
 use org\bovigo\vfs\vfsStream;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\StreamInterface;
@@ -69,6 +70,70 @@ class ZipStreamTest extends TestCase
         $tmpDir = $this->validateAndExtractZip($this->tempfile);
 
         $this->assertStringEqualsFile($tmpDir . '/sample.txt', $data);
+    }
+
+    #[DataProvider('zeroHeaderProvider')]
+    public function testAddFileWithDeflateAndExactSize(bool $zeroHeader): void
+    {
+        $zip = new ZipStream(
+            outputStream: $this->tempfileStream,
+            sendHttpHeaders: false,
+            defaultEnableZeroHeader: $zeroHeader,
+        );
+
+        $data = str_repeat('Sample String Data ', 100);
+        $zip->addFile('sample.txt', $data, compressionMethod: CompressionMethod::DEFLATE, exactSize: strlen($data));
+        $zip->finish();
+
+        $tmpDir = $this->validateAndExtractZip($this->tempfile);
+
+        $this->assertStringEqualsFile($tmpDir . '/sample.txt', $data);
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function zeroHeaderProvider(): array
+    {
+        return [
+            'zero header' => [true],
+            'no zero header' => [false],
+        ];
+    }
+
+    #[DataProvider('maxSizeProvider')]
+    public function testAddFileFromStreamWithDeflateAndMaxSize(int $maxSize): void
+    {
+        $zip = new ZipStream(
+            outputStream: $this->tempfileStream,
+            sendHttpHeaders: false,
+        );
+
+        $data = str_repeat('Sample String Data ', 100);
+        $stream = fopen('php://memory', 'rw+');
+        fwrite($stream, $data);
+        rewind($stream);
+
+        $zip->addFileFromStream('sample.txt', $stream, compressionMethod: CompressionMethod::DEFLATE, maxSize: $maxSize);
+        $zip->finish();
+        fclose($stream);
+
+        $tmpDir = $this->validateAndExtractZip($this->tempfile);
+
+        $this->assertStringEqualsFile($tmpDir . '/sample.txt', substr($data, 0, $maxSize));
+    }
+
+    /**
+     * @return array<string, array{int}>
+     */
+    public static function maxSizeProvider(): array
+    {
+        return [
+            'zero' => [0],
+            'smaller than the data' => [10],
+            'equal to the data length' => [1900],
+            'larger than the data' => [5000],
+        ];
     }
 
     public function testAddFileWithInvalidReadChunkSize(): void
