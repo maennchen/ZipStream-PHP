@@ -326,7 +326,6 @@ final class File
         $hash = hash_init('crc32b');
 
         $deflate = $this->compressionInit();
-        $deflateFinished = false;
 
         while (
             !feof($this->unpackStream())
@@ -350,44 +349,16 @@ final class File
             $this->uncompressedSize += strlen($data);
 
             if ($deflate) {
-                $finish = feof($this->unpackStream())
-                    || ($this->maxSize !== null && $this->uncompressedSize >= $this->maxSize)
-                    || ($this->exactSize !== null && $this->uncompressedSize >= $this->exactSize);
-
-                $data =  deflate_add(
-                    $deflate,
-                    $data,
-                    $finish ? ZLIB_FINISH : ZLIB_NO_FLUSH
-                );
-
-                if ($data === false) {
-                    throw new RuntimeException('deflate_add failed');
-                }
-
-                $deflateFinished = $finish;
+                $data = self::deflateAdd($deflate, $data, ZLIB_NO_FLUSH);
             }
 
-            $this->compressedSize += strlen($data);
-
-            if ($send) {
-                ($this->send)($data);
-            }
+            $this->emit($data, $send);
         }
 
-        if ($deflate && !$deflateFinished) {
-            // The loop did not run at all (e.g. `maxSize: 0`), so the
-            // deflate stream still has to be terminated.
-            $data = deflate_add($deflate, '', ZLIB_FINISH);
-
-            if ($data === false) {
-                throw new RuntimeException('deflate_add failed');
-            }
-
-            $this->compressedSize += strlen($data);
-
-            if ($send) {
-                ($this->send)($data);
-            }
+        if ($deflate) {
+            // Finish after the loop: it can stop at maxSize / exactSize
+            // before the end of the stream is reached.
+            $this->emit(self::deflateAdd($deflate, '', ZLIB_FINISH), $send);
         }
 
         if ($this->exactSize !== null && $this->uncompressedSize !== $this->exactSize) {
@@ -395,6 +366,26 @@ final class File
         }
 
         $this->crc = hexdec(hash_final($hash));
+    }
+
+    private function emit(string $data, bool $send): void
+    {
+        $this->compressedSize += strlen($data);
+
+        if ($send) {
+            ($this->send)($data);
+        }
+    }
+
+    private static function deflateAdd(DeflateContext $deflate, string $data, int $flushMode): string
+    {
+        $data = deflate_add($deflate, $data, $flushMode);
+
+        if ($data === false) {
+            throw new RuntimeException('deflate_add failed');
+        }
+
+        return $data;
     }
 
     private function compressionInit(): ?DeflateContext
