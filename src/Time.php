@@ -14,13 +14,12 @@ use ZipStream\Exception\DosTimeOverflowException;
  */
 abstract class Time
 {
-    private const DOS_MINIMUM_DATE = '1980-01-01 00:00:00Z';
+    private const DOS_MINIMUM_YEAR = 1980;
 
     public static function dateTimeToDosTime(DateTimeInterface $dateTime): int
     {
-        $dosMinimumDate = new DateTimeImmutable(self::DOS_MINIMUM_DATE);
-
-        if ($dateTime->getTimestamp() < $dosMinimumDate->getTimestamp()) {
+        // DOS time has no time zone: it stores the local date and time.
+        if ((int) $dateTime->format('Y') < self::DOS_MINIMUM_YEAR) {
             throw new DosTimeOverflowException(dateTime: $dateTime);
         }
 
