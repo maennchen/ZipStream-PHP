@@ -583,15 +583,32 @@ class ZipStream
         ?bool $enableZeroHeader = null,
         ?int $readChunkSize = null,
     ): void {
+        // Where the simulation started to read. If it has consumed the stream and
+        // the callback returns it again, executing the simulation restarts here.
+        $start = null;
+
         $file = new File(
-            dataCallback: function () use ($callback, $maxSize) {
+            dataCallback: function (bool $restart = false) use ($callback, $maxSize, &$start) {
                 $data = $callback();
+                $isSimulation = $this->operationMode !== OperationMode::NORMAL;
 
                 if (is_resource($data)) {
+                    if ($isSimulation) {
+                        $start = (int) ftell($data);
+                    } elseif ($restart && ftell($data) !== $start && stream_get_meta_data($data)['seekable']) {
+                        fseek($data, (int) $start);
+                    }
+
                     return $data;
                 }
 
                 if ($data instanceof StreamInterface) {
+                    if ($isSimulation) {
+                        $start = $data->isSeekable() ? $data->tell() : null;
+                    } elseif ($restart && $start !== null && $data->tell() !== $start) {
+                        $data->seek($start);
+                    }
+
                     return StreamWrapper::getResource($data);
                 }
 

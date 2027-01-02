@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ZipStream\Test;
 
+use Closure;
 use DateTimeImmutable;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\Psr7\StreamWrapper;
@@ -1251,6 +1252,175 @@ class ZipStreamTest extends TestCase
 
         $files = $this->getRecursiveFileList($tmpDir);
         $this->assertSame(['.gitkeep', 'sample.txt'], $files);
+    }
+
+    /**
+     * @param Closure(string): (resource|StreamInterface) $open
+     */
+    #[DataProvider('provideReusedStreams')]
+    public function testExecuteSimulationWithReusedStream(Closure $open): void
+    {
+        $zip = new ZipStream(
+            operationMode: OperationMode::SIMULATE_LAX,
+            sendHttpHeaders: false,
+            outputStream: $this->tempfileStream,
+        );
+
+        $stream = $open('Sample String Data');
+        $zip->addFileFromCallback('sample.txt', callback: fn() => $stream);
+
+        $size = $zip->finish();
+        $zip->executeSimulation();
+
+        clearstatcache();
+        $this->assertSame($size, filesize($this->tempfile));
+
+        $tmpDir = $this->validateAndExtractZip($this->tempfile);
+        $this->assertStringEqualsFile($tmpDir . '/sample.txt', 'Sample String Data');
+    }
+
+    /**
+     * @return array<string, array{Closure(string): (resource|StreamInterface)}>
+     */
+    public static function provideReusedStreams(): array
+    {
+        $open = function (string $content, string $skipped = '') {
+            $stream = fopen('php://temp', 'w+b');
+            fwrite($stream, $skipped . $content);
+            fseek($stream, strlen($skipped));
+
+            return $stream;
+        };
+
+        return [
+            'resource' => [$open],
+            'resource that does not start at 0' => [fn(string $content) => $open($content, 'skipped')],
+            'PSR-7 stream' => [fn(string $content) => new ResourceStream($open($content))],
+            'PSR-7 stream that does not start at 0' => [fn(string $content) => new ResourceStream($open($content, 'skipped'))],
+        ];
+    }
+
+    public function testExecuteSimulationWithStreamSplitIntoFiles(): void
+    {
+        $zip = new ZipStream(
+            operationMode: OperationMode::SIMULATE_LAX,
+            sendHttpHeaders: false,
+            outputStream: $this->tempfileStream,
+        );
+
+        $stream = fopen('php://temp', 'w+b');
+        fwrite($stream, 'Sample String Data');
+        rewind($stream);
+
+        // The second file starts where the first one ends
+        $zip->addFileFromStream('first.txt', $stream, maxSize: 7);
+        $zip->addFileFromStream('second.txt', $stream);
+
+        $size = $zip->finish();
+        $zip->executeSimulation();
+
+        clearstatcache();
+        $this->assertSame($size, filesize($this->tempfile));
+
+        $tmpDir = $this->validateAndExtractZip($this->tempfile);
+        $this->assertStringEqualsFile($tmpDir . '/first.txt', 'Sample ');
+        $this->assertStringEqualsFile($tmpDir . '/second.txt', 'String Data');
+    }
+
+    public function testExecuteSimulationWithStreamAddedTwice(): void
+    {
+        $zip = new ZipStream(
+            operationMode: OperationMode::SIMULATE_LAX,
+            sendHttpHeaders: false,
+            outputStream: $this->tempfileStream,
+        );
+
+        $stream = fopen('php://temp', 'w+b');
+        fwrite($stream, 'Sample String Data');
+        rewind($stream);
+
+        $zip->addFileFromStream('first.txt', $stream);
+        rewind($stream);
+        $zip->addFileFromStream('second.txt', $stream);
+
+        $size = $zip->finish();
+        $zip->executeSimulation();
+
+        clearstatcache();
+        $this->assertSame($size, filesize($this->tempfile));
+
+        $tmpDir = $this->validateAndExtractZip($this->tempfile);
+        $this->assertStringEqualsFile($tmpDir . '/first.txt', 'Sample String Data');
+        $this->assertStringEqualsFile($tmpDir . '/second.txt', 'Sample String Data');
+    }
+
+    #[DataProvider('provideSeekable')]
+    public function testExecuteSimulationDoesNotSeekNewStreams(bool $seekable): void
+    {
+        $zip = new ZipStream(
+            operationMode: OperationMode::SIMULATE_LAX,
+            sendHttpHeaders: false,
+            outputStream: $this->tempfileStream,
+        );
+
+        $zip->addFileFromCallback(
+            'sample.txt',
+            maxSize: 7,
+            callback: fn() => new class ($seekable) extends EndlessCycleStream {
+                public function __construct(private readonly bool $seekable)
+                {
+                    parent::__construct('test');
+                }
+
+                public function isSeekable(): bool
+                {
+                    return $this->seekable;
+                }
+
+                public function seek(int $offset, int $whence = SEEK_SET): void
+                {
+                    throw new RuntimeException('Not seekable');
+                }
+            },
+        );
+
+        $size = $zip->finish();
+        $zip->executeSimulation();
+
+        clearstatcache();
+        $this->assertSame($size, filesize($this->tempfile));
+
+        $tmpDir = $this->validateAndExtractZip($this->tempfile);
+        $this->assertStringEqualsFile($tmpDir . '/sample.txt', 'testtes');
+    }
+
+    /**
+     * @return array<string, array{bool}>
+     */
+    public static function provideSeekable(): array
+    {
+        return [
+            'unseekable' => [false],
+            // Streams can also claim to be seekable when they are not
+            'seekable' => [true],
+        ];
+    }
+
+    public function testSimulationDoesNotKeepFilesOpen(): void
+    {
+        $zip = new ZipStream(
+            operationMode: OperationMode::SIMULATE_LAX,
+            sendHttpHeaders: false,
+            outputStream: $this->tempfileStream,
+        );
+
+        gc_collect_cycles();
+        $openStreams = count(get_resources('stream'));
+
+        $zip->addFileFromPath('deflated.php', __FILE__);
+        $zip->addFileFromPath('stored.php', __FILE__, compressionMethod: CompressionMethod::STORE);
+
+        $this->assertCount($openStreams, get_resources('stream'));
     }
 
     public function testExecuteSimulationBeforeFinish(): void

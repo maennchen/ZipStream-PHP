@@ -41,8 +41,13 @@ final class File
     private $stream;
 
     /**
+     * The simulation has read the stream and not rewound it
+     */
+    private bool $streamConsumed = false;
+
+    /**
      * @param Closure $dataCallback
-     * @psalm-param Closure(): resource $dataCallback
+     * @psalm-param Closure(bool=): resource $dataCallback
      */
     public function __construct(
         string $fileName,
@@ -79,7 +84,7 @@ final class File
     {
         return new self(
             $this->fileName,
-            $this->dataCallback,
+            $this->streamConsumed ? fn() => ($this->dataCallback)(true) : $this->dataCallback,
             OperationMode::NORMAL,
             $this->startOffset,
             $this->compressionMethod,
@@ -125,9 +130,16 @@ final class File
             ($this->recordSentBytes)($detectedSize);
         } else {
             $this->readStream(send: true);
+            $this->streamConsumed = true;
         }
 
         $this->addFileFooter();
+
+        if ($this->isSimulation()) {
+            // Do not keep all files open until the simulation is executed
+            $this->stream = null;
+        }
+
         return $this->getCdrFile();
     }
 
